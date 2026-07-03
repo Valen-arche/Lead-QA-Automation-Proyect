@@ -1,0 +1,402 @@
+{
+  "name": "Lead Qualifier con IA",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-qualifier",
+        "responseMode": "onReceived",
+        "responseData": "Gracias, tu información fue recibida. Nos pondremos en contacto pronto.",
+        "options": {}
+      },
+      "id": "1a1e2f10-0001-4a1a-9a1a-000000000001",
+      "name": "Webhook - Nuevo Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1120,
+        300
+      ],
+      "webhookId": "lead-qualifier"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n1",
+              "name": "nombre",
+              "value": "={{ $json.body?.nombre || $json.nombre || 'Sin nombre' }}",
+              "type": "string"
+            },
+            {
+              "id": "n2",
+              "name": "email",
+              "value": "={{ ($json.body?.email || $json.email || '').toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "n3",
+              "name": "empresa",
+              "value": "={{ $json.body?.empresa || $json.empresa || 'No especificada' }}",
+              "type": "string"
+            },
+            {
+              "id": "n4",
+              "name": "tamano_empresa",
+              "value": "={{ $json.body?.tamano_empresa || $json.tamano_empresa || 'No especificado' }}",
+              "type": "string"
+            },
+            {
+              "id": "n5",
+              "name": "presupuesto",
+              "value": "={{ $json.body?.presupuesto || $json.presupuesto || 'No especificado' }}",
+              "type": "string"
+            },
+            {
+              "id": "n6",
+              "name": "problema",
+              "value": "={{ $json.body?.problema || $json.problema || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "n7",
+              "name": "system_prompt",
+              "value": "Sos un asistente de calificación de leads para una empresa B2B de software.\n\nTu tarea es analizar la información de un lead y devolver una evaluación\nestructurada de qué tan prometedor es como cliente potencial.\n\nCriterios de evaluación:\n- Tamaño de empresa: empresas más grandes suelen tener más presupuesto.\n- Presupuesto declarado: a mayor presupuesto, mayor prioridad.\n- Claridad del problema: un lead que describe un problema concreto y urgente\n  es más valioso que uno vago.\n- Email corporativo (no gmail/hotmail) suma puntos de seriedad.\n\nDevolvé SIEMPRE tu respuesta en este formato JSON exacto, sin texto adicional\nantes ni después:\n\n{\n  \"score\": <número del 1 al 10>,\n  \"categoria\": \"<hot | warm | cold>\",\n  \"justificacion\": \"<una frase breve explicando el puntaje>\"\n}\n\nReglas de categoría:\n- score 8-10 -> \"hot\"\n- score 5-7 -> \"warm\"\n- score 1-4 -> \"cold\"",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1a1e2f10-0002-4a1a-9a1a-000000000002",
+      "name": "Normalizar Datos",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({\n  model: 'claude-sonnet-4-5',\n  max_tokens: 300,\n  system: $json.system_prompt,\n  messages: [\n    {\n      role: 'user',\n      content: 'Evaluá este lead:\\n\\nNombre: ' + $json.nombre + '\\nEmail: ' + $json.email + '\\nEmpresa: ' + $json.empresa + '\\nTamaño de empresa: ' + $json.tamano_empresa + '\\nPresupuesto: ' + $json.presupuesto + '\\nProblema a resolver: ' + $json.problema\n    }\n  ]\n}) }}",
+        "options": {}
+      },
+      "id": "1a1e2f10-0003-4a1a-9a1a-000000000003",
+      "name": "Claude - Calificar Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -680,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "anthropic-api-key",
+          "name": "Anthropic API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Normalizar Datos').item.json;\nconst response = $input.item.json;\n\nconst rawText = response.content?.[0]?.text || '{}';\n\nlet parsed;\ntry {\n  parsed = JSON.parse(rawText);\n} catch (error) {\n  parsed = { score: 1, categoria: 'cold', justificacion: 'No se pudo interpretar la respuesta de la IA: ' + rawText };\n}\n\nreturn {\n  json: {\n    nombre: lead.nombre,\n    email: lead.email,\n    empresa: lead.empresa,\n    tamano_empresa: lead.tamano_empresa,\n    presupuesto: lead.presupuesto,\n    problema: lead.problema,\n    score: parsed.score,\n    categoria: parsed.categoria,\n    justificacion: parsed.justificacion\n  }\n};"
+      },
+      "id": "1a1e2f10-0004-4a1a-9a1a-000000000004",
+      "name": "Parsear Respuesta de Claude",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond1",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 8,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a1e2f10-0005-4a1a-9a1a-000000000005",
+      "name": "¿Score >= 8?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "tableId": "leads",
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "nombre",
+              "fieldValue": "={{ $json.nombre }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $json.email }}"
+            },
+            {
+              "fieldId": "empresa",
+              "fieldValue": "={{ $json.empresa }}"
+            },
+            {
+              "fieldId": "tamano_empresa",
+              "fieldValue": "={{ $json.tamano_empresa }}"
+            },
+            {
+              "fieldId": "presupuesto",
+              "fieldValue": "={{ $json.presupuesto }}"
+            },
+            {
+              "fieldId": "problema",
+              "fieldValue": "={{ $json.problema }}"
+            },
+            {
+              "fieldId": "score",
+              "fieldValue": "={{ $json.score }}"
+            },
+            {
+              "fieldId": "categoria",
+              "fieldValue": "={{ $json.categoria }}"
+            },
+            {
+              "fieldId": "justificacion",
+              "fieldValue": "={{ $json.justificacion }}"
+            }
+          ]
+        }
+      },
+      "id": "1a1e2f10-0006-4a1a-9a1a-000000000006",
+      "name": "Guardar en Supabase (Hot)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        0,
+        160
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "supabase-project",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "leads-calientes",
+          "mode": "name"
+        },
+        "text": "=🔥 *Lead caliente detectado* (score {{ $json.score }}/10)\n\n*Nombre:* {{ $json.nombre }}\n*Email:* {{ $json.email }}\n*Empresa:* {{ $json.empresa }} ({{ $json.tamano_empresa }})\n*Presupuesto:* {{ $json.presupuesto }}\n*Problema:* {{ $json.problema }}\n\n*Por qué:* {{ $json.justificacion }}",
+        "otherOptions": {}
+      },
+      "id": "1a1e2f10-0008-4a1a-9a1a-000000000008",
+      "name": "Alertar en Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        160
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slack-workspace",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "tableId": "leads",
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "nombre",
+              "fieldValue": "={{ $json.nombre }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $json.email }}"
+            },
+            {
+              "fieldId": "empresa",
+              "fieldValue": "={{ $json.empresa }}"
+            },
+            {
+              "fieldId": "tamano_empresa",
+              "fieldValue": "={{ $json.tamano_empresa }}"
+            },
+            {
+              "fieldId": "presupuesto",
+              "fieldValue": "={{ $json.presupuesto }}"
+            },
+            {
+              "fieldId": "problema",
+              "fieldValue": "={{ $json.problema }}"
+            },
+            {
+              "fieldId": "score",
+              "fieldValue": "={{ $json.score }}"
+            },
+            {
+              "fieldId": "categoria",
+              "fieldValue": "={{ $json.categoria }}"
+            },
+            {
+              "fieldId": "justificacion",
+              "fieldValue": "={{ $json.justificacion }}"
+            }
+          ]
+        }
+      },
+      "id": "1a1e2f10-0007-4a1a-9a1a-000000000007",
+      "name": "Guardar en Supabase",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        0,
+        460
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "supabase-project",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Nuevo Lead": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Datos": {
+      "main": [
+        [
+          {
+            "node": "Claude - Calificar Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude - Calificar Lead": {
+      "main": [
+        [
+          {
+            "node": "Parsear Respuesta de Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear Respuesta de Claude": {
+      "main": [
+        [
+          {
+            "node": "¿Score >= 8?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Score >= 8?": {
+      "main": [
+        [
+          {
+            "node": "Guardar en Supabase (Hot)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guardar en Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en Supabase (Hot)": {
+      "main": [
+        [
+          {
+            "node": "Alertar en Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-0000-0000-000000000000",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "lead-qualifier-ai",
+  "tags": []
+}

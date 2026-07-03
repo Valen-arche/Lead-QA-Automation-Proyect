@@ -1,0 +1,26 @@
+{
+  "hot": {
+    "nombre": "María González",
+    "email": "maria@acmecorp.com",
+    "empresa": "Acme Corp",
+    "tamano_empresa": "250 empleados",
+    "presupuesto": "USD 50.000",
+    "problema": "Necesitamos automatizar el onboarding de 40 clientes nuevos por mes, lo hacemos todo a mano y perdemos horas."
+  },
+  "cold": {
+    "nombre": "Juan Pérez",
+    "email": "juancito99@gmail.com",
+    "empresa": "-",
+    "tamano_empresa": "1 persona",
+    "presupuesto": "No sé todavía",
+    "problema": "Estoy mirando opciones nomás."
+  },
+  "warm": {
+    "nombre": "Laura Fernández",
+    "email": "laura@midpyme.com.ar",
+    "empresa": "MidPyme SA",
+    "tamano_empresa": "30 empleados",
+    "presupuesto": "USD 8.000",
+    "problema": "Queremos conectar nuestro CRM con la facturación pero no tenemos equipo técnico."
+  }
+}
